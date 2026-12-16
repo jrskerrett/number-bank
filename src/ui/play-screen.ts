@@ -32,13 +32,31 @@ export function renderPlayScreen(session: Session, ui: PlayUiState): string {
   const slots = maxAnswerDigits(session.config);
   const locked = session.state !== 'playing';
 
-  const slotHtml = Array.from({ length: slots }, (_, index) => {
-    const digit = session.placedDigits[index];
+  // Right-aligned slots (FR-016). Multiplication fills ones-first, growing
+  // leftward from the ones slot. Division fills highest-place-first, so its
+  // offset is based on the quotient's digit count — a one-digit quotient
+  // lands in the ones slot.
+  const placed = session.placedDigits;
+  const offset =
+    question.operation === 'multiply'
+      ? slots - placed.length
+      : slots - String(question.answer).length;
+  const nextSlot =
+    locked || placed.length >= slots
+      ? -1
+      : question.operation === 'multiply'
+        ? offset - 1
+        : offset + placed.length;
+
+  const slotHtml = Array.from({ length: slots }, (_, slotIndex) => {
+    const digitIndex = slotIndex - offset;
+    const digit = digitIndex >= 0 ? placed[digitIndex] : undefined;
     if (digit === undefined) {
-      return `<span class="answer-slot answer-slot-empty" aria-hidden="true"></span>`;
+      const nextClass = slotIndex === nextSlot ? ' answer-slot-next' : '';
+      return `<span class="answer-slot answer-slot-empty${nextClass}" aria-hidden="true"></span>`;
     }
     return `<button type="button" class="answer-slot answer-slot-filled"
-      data-action="remove-digit" data-value="${index}"
+      data-action="remove-digit" data-value="${digitIndex}"
       aria-label="Remove digit ${digit}" ${locked ? 'disabled' : ''}>${digit}</button>`;
   }).join('');
 

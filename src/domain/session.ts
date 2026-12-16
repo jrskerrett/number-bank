@@ -59,9 +59,21 @@ export function createSession(
 export function placeDigit(session: Session, digit: number): Session {
   if (session.state !== 'playing') return session;
   if (digit < 0 || digit > 9) return session;
-  if (session.placedDigits.length >= maxAnswerDigits(session.config)) return session;
+  const question = currentQuestion(session);
+  const cap =
+    question?.operation === 'divide'
+      ? String(question.answer).length
+      : maxAnswerDigits(session.config);
+  if (session.placedDigits.length >= cap) return session;
   const next = cloneSession(session);
-  next.placedDigits.push(digit);
+  // Computation order (FR-016): multiplication is built ones-first, so each
+  // new digit goes to the left; division is built highest-place-first, so
+  // digits append. placedDigits always stays in reading order.
+  if (currentQuestion(next)?.operation === 'multiply') {
+    next.placedDigits.unshift(digit);
+  } else {
+    next.placedDigits.push(digit);
+  }
   return next;
 }
 
@@ -75,7 +87,11 @@ export function removeDigit(session: Session, index: number): Session {
 
 export function backspace(session: Session): Session {
   if (session.placedDigits.length === 0) return session;
-  return removeDigit(session, session.placedDigits.length - 1);
+  // Remove the most recently placed digit: leftmost for multiplication
+  // (placed last, at the highest place), rightmost for division.
+  const index =
+    currentQuestion(session)?.operation === 'multiply' ? 0 : session.placedDigits.length - 1;
+  return removeDigit(session, index);
 }
 
 export function clearDigits(session: Session): Session {

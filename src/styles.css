@@ -261,6 +261,12 @@ button:disabled {
   background: rgba(255, 255, 255, 0.5);
 }
 
+.answer-slot-next {
+  border: 3px solid var(--accent);
+  background: var(--hint-bg);
+  box-shadow: 0 0 0 4px rgba(43, 108, 176, 0.18);
+}
+
 .answer-slot-filled {
   border: 3px solid var(--accent);
   background: #fff;
