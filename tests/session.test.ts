@@ -5,6 +5,7 @@ import {
   clearDigits,
   createSession,
   currentQuestion,
+  entryDirection,
   endEarly,
   markHintUsed,
   placeDigit,
@@ -19,10 +20,10 @@ const config: SessionConfig = { ...DEFAULT_CONFIG, length: 10, operation: 'multi
 
 function placeAnswer(session: Session, value: number): Session {
   let next = clearDigits(session);
-  // Computation order (FR-016): multiplication ones-first, division
-  // highest-place-first.
+  // Computation order (FR-016): double-digit multiplication ones-first,
+  // everything else highest-place-first.
   const digits = String(value).split('');
-  if (currentQuestion(next)?.operation === 'multiply') digits.reverse();
+  if (entryDirection(currentQuestion(next)) === 'right-to-left') digits.reverse();
   for (const digit of digits) next = placeDigit(next, Number(digit));
   return next;
 }
@@ -92,8 +93,8 @@ describe('session flow', () => {
   });
 
   it('placed digits can be removed individually and cleared', () => {
-    let session = createSession(config, () => 0.5, [], 1000);
-    // Multiplication entry is ones-first: 2 (ones), 4 (tens), 4 (hundreds).
+    let session = createSession({ ...config, tables: [12] }, () => 0.5, [], 1000);
+    // Double-digit entry is ones-first: 2 (ones), 4 (tens), 4 (hundreds).
     session = placeDigit(session, 2);
     session = placeDigit(session, 4);
     session = placeDigit(session, 4);
@@ -104,14 +105,26 @@ describe('session flow', () => {
     expect(session.placedDigits).toEqual([]);
   });
 
-  it('multiplication digits build right-to-left, backspace removes most recent', () => {
-    let session = createSession(config, () => 0.5, [], 1000);
+  it('double-digit multiplication digits build right-to-left, backspace removes most recent', () => {
+    let session = createSession({ ...config, tables: [12] }, () => 0.5, [], 1000);
+    expect(entryDirection(currentQuestion(session))).toBe('right-to-left');
     session = placeDigit(session, 6); // ones
     expect(session.placedDigits).toEqual([6]);
     session = placeDigit(session, 5); // tens, lands to the left
     expect(session.placedDigits).toEqual([5, 6]);
     session = backspace(session); // removes the 5, placed most recently
     expect(session.placedDigits).toEqual([6]);
+  });
+
+  it('single-digit multiplication digits build left-to-right (9x9=81)', () => {
+    let session = createSession({ ...config, tables: [9] }, () => 0.5, [], 1000);
+    expect(currentQuestion(session)?.prompt).toContain('9');
+    expect(entryDirection(currentQuestion(session))).toBe('left-to-right');
+    session = placeDigit(session, 8); // tens first
+    session = placeDigit(session, 1); // ones, lands to the right
+    expect(session.placedDigits).toEqual([8, 1]);
+    session = backspace(session); // removes the 1, placed most recently
+    expect(session.placedDigits).toEqual([8]);
   });
 
   it('division digits build left-to-right, backspace removes most recent', () => {

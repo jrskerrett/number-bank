@@ -1,5 +1,5 @@
 import { maxAnswerDigits } from '../domain/facts';
-import { currentQuestion } from '../domain/session';
+import { currentQuestion, entryDirection } from '../domain/session';
 import type { Hint } from '../domain/hints';
 import type { Session } from '../domain/types';
 
@@ -32,21 +32,16 @@ export function renderPlayScreen(session: Session, ui: PlayUiState): string {
   const slots = maxAnswerDigits(session.config);
   const locked = session.state !== 'playing';
 
-  // Right-aligned slots (FR-016). Multiplication fills ones-first, growing
-  // leftward from the ones slot. Division fills highest-place-first, so its
-  // offset is based on the quotient's digit count — a one-digit quotient
-  // lands in the ones slot.
+  // Right-aligned slots (FR-016). Double-digit multiplication fills
+  // ones-first, growing leftward from the ones slot. Single-digit
+  // multiplication and division fill highest-place-first, so their offset is
+  // based on the answer's digit count — a one-digit answer lands in the
+  // ones slot.
   const placed = session.placedDigits;
-  const offset =
-    question.operation === 'multiply'
-      ? slots - placed.length
-      : slots - String(question.answer).length;
+  const rightToLeft = entryDirection(question) === 'right-to-left';
+  const offset = rightToLeft ? slots - placed.length : slots - String(question.answer).length;
   const nextSlot =
-    locked || placed.length >= slots
-      ? -1
-      : question.operation === 'multiply'
-        ? offset - 1
-        : offset + placed.length;
+    locked || placed.length >= slots ? -1 : rightToLeft ? offset - 1 : offset + placed.length;
 
   const slotHtml = Array.from({ length: slots }, (_, slotIndex) => {
     const digitIndex = slotIndex - offset;

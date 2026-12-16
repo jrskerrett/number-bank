@@ -56,20 +56,32 @@ export function createSession(
   return session;
 }
 
+/**
+ * Entry direction (FR-016): double-digit multiplication (either operand
+ * 10-12) is built ones-first for carry-over; single-digit multiplication and
+ * division are built highest-place-first.
+ */
+export function entryDirection(question: Question | null): 'right-to-left' | 'left-to-right' {
+  if (question?.operation === 'multiply' && (question.x >= 10 || question.y >= 10)) {
+    return 'right-to-left';
+  }
+  return 'left-to-right';
+}
+
 export function placeDigit(session: Session, digit: number): Session {
   if (session.state !== 'playing') return session;
   if (digit < 0 || digit > 9) return session;
   const question = currentQuestion(session);
   const cap =
-    question?.operation === 'divide'
+    entryDirection(question) === 'left-to-right' && question !== null
       ? String(question.answer).length
       : maxAnswerDigits(session.config);
   if (session.placedDigits.length >= cap) return session;
   const next = cloneSession(session);
-  // Computation order (FR-016): multiplication is built ones-first, so each
-  // new digit goes to the left; division is built highest-place-first, so
-  // digits append. placedDigits always stays in reading order.
-  if (currentQuestion(next)?.operation === 'multiply') {
+  // Computation order (FR-016): double-digit multiplication is built
+  // ones-first, so each new digit goes to the left; everything else appends.
+  // placedDigits always stays in reading order.
+  if (entryDirection(currentQuestion(next)) === 'right-to-left') {
     next.placedDigits.unshift(digit);
   } else {
     next.placedDigits.push(digit);
@@ -87,10 +99,12 @@ export function removeDigit(session: Session, index: number): Session {
 
 export function backspace(session: Session): Session {
   if (session.placedDigits.length === 0) return session;
-  // Remove the most recently placed digit: leftmost for multiplication
-  // (placed last, at the highest place), rightmost for division.
+  // Remove the most recently placed digit: leftmost for double-digit
+  // multiplication (placed last, at the highest place), rightmost otherwise.
   const index =
-    currentQuestion(session)?.operation === 'multiply' ? 0 : session.placedDigits.length - 1;
+    entryDirection(currentQuestion(session)) === 'right-to-left'
+      ? 0
+      : session.placedDigits.length - 1;
   return removeDigit(session, index);
 }
 
