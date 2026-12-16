@@ -54,5 +54,4 @@ One-time setup:
 
 ## Status
 
-MVP implemented and verified locally (unit tests, production build, preview
-smoke test).
+Live at https://www.jonskerrett.com/ via GitHub Pages.
