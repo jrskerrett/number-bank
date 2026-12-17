@@ -3,11 +3,14 @@ import {
   advance,
   backspace,
   clearDigits,
+  clearCarry,
   createSession,
   currentQuestion,
   entryDirection,
   endEarly,
+  hasCarryBoxes,
   markHintUsed,
+  placeCarry,
   placeDigit,
   removeDigit,
   submit,
@@ -125,6 +128,23 @@ describe('session flow', () => {
     expect(session.placedDigits).toEqual([8, 1]);
     session = backspace(session); // removes the 1, placed most recently
     expect(session.placedDigits).toEqual([8]);
+  });
+
+  it('carry boxes: double-digit only, never ones column, ignored by submit', () => {
+    let session = createSession({ ...config, tables: [12] }, () => 0.5, [], 1000);
+    expect(hasCarryBoxes(session)).toBe(true);
+    const slots = session.carryDigits.length;
+    session = placeCarry(session, slots - 2, 3); // tens carry
+    expect(session.carryDigits[slots - 2]).toBe(3);
+    expect(placeCarry(session, slots - 1, 5)).toBe(session); // ones: no box
+    session = placeAnswer(session, currentQuestion(session)!.answer);
+    expect(submit(session).outcome).toBe('correct');
+    session = clearCarry(session, slots - 2);
+    expect(session.carryDigits[slots - 2]).toBeNull();
+
+    const single = createSession({ ...config, tables: [9] }, () => 0.5, [], 1000);
+    expect(hasCarryBoxes(single)).toBe(false);
+    expect(placeCarry(single, 0, 3)).toBe(single);
   });
 
   it('division digits build left-to-right, backspace removes most recent', () => {

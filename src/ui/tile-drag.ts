@@ -8,7 +8,7 @@
 export interface TileDragOptions {
   bank: HTMLElement;
   answerArea: () => HTMLElement | null;
-  onPlace: (digit: number) => void;
+  onPlace: (digit: number, carrySlot: number | null) => void;
   isEnabled: () => boolean;
 }
 
@@ -107,7 +107,7 @@ export function attachTileDrag(options: TileDragOptions): () => void {
 
     if (!dragging) {
       // Tap-to-place: no sustained contact required.
-      options.onPlace(digit);
+      options.onPlace(digit, null);
       return;
     }
     if (area !== null) {
@@ -117,7 +117,12 @@ export function attachTileDrag(options: TileDragOptions): () => void {
         event.clientX <= rect.right &&
         event.clientY >= rect.top &&
         event.clientY <= rect.bottom;
-      if (over) options.onPlace(digit);
+      if (over) {
+        const carryEl = document
+          .elementFromPoint(event.clientX, event.clientY)
+          ?.closest<HTMLElement>('[data-carry]');
+        options.onPlace(digit, carryEl ? Number(carryEl.dataset['carry']) : null);
+      }
       // Released outside the answer area: placement cancelled, no state change.
     }
   }

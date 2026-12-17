@@ -4,11 +4,13 @@ import { hintFor } from './domain/hints';
 import {
   advance,
   backspace,
+  clearCarry,
   clearDigits,
   createSession,
   currentQuestion,
   endEarly,
   markHintUsed,
+  placeCarry,
   placeDigit,
   removeDigit,
   submit,
@@ -55,9 +57,14 @@ function render(): void {
       bank,
       answerArea: () => app.querySelector<HTMLElement>('#answer-area'),
       isEnabled: () => session !== null && session.state === 'playing',
-      onPlace: (digit) => {
+      onPlace: (digit, carrySlot) => {
         if (session === null) return;
-        const next = placeDigit(session, digit);
+        const targetCarry = carrySlot ?? playUi.selectedCarry;
+        const next =
+          targetCarry !== null
+            ? placeCarry(session, targetCarry, digit)
+            : placeDigit(session, digit);
+        if (targetCarry !== null) playUi = { ...playUi, selectedCarry: null };
         if (next !== session) {
           session = next;
           playPlace();
@@ -112,6 +119,7 @@ function handleEnter(): void {
       feedback: 'Not quite — you can do this. Try again! 💪',
       feedbackKind: 'retry',
       hint: playUi.hint,
+      selectedCarry: null,
     };
     persistAndRender();
     return;
@@ -122,6 +130,7 @@ function handleEnter(): void {
       feedback: PRAISE[Math.floor(Math.random() * PRAISE.length)]!,
       feedbackKind: 'correct',
       hint: null,
+      selectedCarry: null,
     };
     persistAndRender();
     scheduleAdvance(1000);
@@ -137,6 +146,7 @@ function handleEnter(): void {
         : `Good try! ${question.prompt.replace(' = ?', '')} = ${question.answer}. You'll see this one again soon. 🌱`,
     feedbackKind: 'revealed',
     hint: question === null ? null : hintFor(question),
+    selectedCarry: null,
   };
   persistAndRender();
   scheduleAdvance(3200);
@@ -179,6 +189,18 @@ function handleAction(action: string, value: string | undefined): void {
     case 'enter':
       handleEnter();
       break;
+    case 'carry': {
+      if (session === null) break;
+      const slot = Number(value);
+      if (session.carryDigits?.[slot] != null) {
+        session = clearCarry(session, slot);
+        playUi = { ...playUi, selectedCarry: null };
+      } else {
+        playUi = { ...playUi, selectedCarry: playUi.selectedCarry === slot ? null : slot };
+      }
+      persistAndRender();
+      break;
+    }
     case 'remove-digit':
       if (session !== null) {
         session = removeDigit(session, Number(value));
@@ -243,7 +265,11 @@ app.addEventListener('click', (event) => {
 window.addEventListener('keydown', (event) => {
   if (session === null || session.state !== 'playing') return;
   if (/^[0-9]$/.test(event.key)) {
-    const next = placeDigit(session, Number(event.key));
+    const next =
+      playUi.selectedCarry !== null
+        ? placeCarry(session, playUi.selectedCarry, Number(event.key))
+        : placeDigit(session, Number(event.key));
+    playUi = { ...playUi, selectedCarry: null };
     if (next !== session) {
       session = next;
       playPlace();

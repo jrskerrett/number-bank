@@ -1,5 +1,5 @@
 import { maxAnswerDigits } from '../domain/facts';
-import { currentQuestion, entryDirection } from '../domain/session';
+import { currentQuestion, entryDirection, hasCarryBoxes } from '../domain/session';
 import type { Hint } from '../domain/hints';
 import type { Session } from '../domain/types';
 
@@ -7,9 +7,16 @@ export interface PlayUiState {
   feedback: string;
   feedbackKind: 'none' | 'correct' | 'retry' | 'revealed' | 'prompt';
   hint: Hint | null;
+  /** Selected carry-box slot index, or null when placing answer digits. */
+  selectedCarry: number | null;
 }
 
-export const EMPTY_PLAY_UI: PlayUiState = { feedback: '', feedbackKind: 'none', hint: null };
+export const EMPTY_PLAY_UI: PlayUiState = {
+  feedback: '',
+  feedbackKind: 'none',
+  hint: null,
+  selectedCarry: null,
+};
 
 function renderHint(hint: Hint): string {
   let visual = '';
@@ -42,6 +49,23 @@ export function renderPlayScreen(session: Session, ui: PlayUiState): string {
   const offset = rightToLeft ? slots - placed.length : slots - String(question.answer).length;
   const nextSlot =
     locked || placed.length >= slots ? -1 : rightToLeft ? offset - 1 : offset + placed.length;
+
+  const carryHtml = hasCarryBoxes(session)
+    ? `<div class="carry-row" aria-label="Carry-over boxes">${Array.from(
+        { length: slots },
+        (_, slotIndex) => {
+          if (slotIndex === slots - 1) {
+            return '<span class="carry-spacer" aria-hidden="true"></span>';
+          }
+          const carry = session.carryDigits?.[slotIndex] ?? null;
+          const selected = ui.selectedCarry === slotIndex ? ' carry-selected' : '';
+          return `<button type="button" class="carry-box${selected}" data-action="carry"
+            data-carry="${slotIndex}" data-value="${slotIndex}"
+            aria-label="Carry box${carry === null ? '' : ` with ${carry}, tap to clear`}"
+            ${locked ? 'disabled' : ''}>${carry ?? ''}</button>`;
+        },
+      ).join('')}</div>`
+    : '';
 
   const slotHtml = Array.from({ length: slots }, (_, slotIndex) => {
     const digitIndex = slotIndex - offset;
@@ -78,7 +102,10 @@ export function renderPlayScreen(session: Session, ui: PlayUiState): string {
 
     <div class="question" aria-live="polite">${question.prompt}</div>
 
-    <div class="answer-area" id="answer-area" aria-label="Your answer">${slotHtml}</div>
+    <div class="answer-area" id="answer-area" aria-label="Your answer">
+      ${carryHtml}
+      <div class="answer-slots">${slotHtml}</div>
+    </div>
 
     <div class="feedback feedback-${ui.feedbackKind}" aria-live="polite">${ui.feedback}</div>
     ${ui.hint !== null ? renderHint(ui.hint) : ''}

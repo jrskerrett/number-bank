@@ -43,6 +43,7 @@ export function createSession(
     questions: [],
     currentIndex: 0,
     placedDigits: [],
+    carryDigits: Array.from({ length: maxAnswerDigits(config) }, () => null),
     state: 'playing',
     startedAt: now,
     questionStartedAt: now,
@@ -109,9 +110,37 @@ export function backspace(session: Session): Session {
 }
 
 export function clearDigits(session: Session): Session {
-  if (session.state !== 'playing' || session.placedDigits.length === 0) return session;
+  if (session.state !== 'playing') return session;
+  if (session.placedDigits.length === 0 && !(session.carryDigits ?? []).some((d) => d !== null)) {
+    return session;
+  }
   const next = cloneSession(session);
   next.placedDigits = [];
+  next.carryDigits = (next.carryDigits ?? []).map(() => null);
+  return next;
+}
+
+/** Carry boxes exist only for double-digit multiplication (FR-017). */
+export function hasCarryBoxes(session: Session): boolean {
+  return entryDirection(currentQuestion(session)) === 'right-to-left';
+}
+
+export function placeCarry(session: Session, slotIndex: number, digit: number): Session {
+  if (session.state !== 'playing' || !hasCarryBoxes(session)) return session;
+  if (digit < 0 || digit > 9) return session;
+  const slots = maxAnswerDigits(session.config);
+  // No carry box above the ones column (last slot).
+  if (slotIndex < 0 || slotIndex >= slots - 1) return session;
+  const next = cloneSession(session);
+  next.carryDigits = Array.from({ length: slots }, (_, i) => next.carryDigits?.[i] ?? null);
+  next.carryDigits[slotIndex] = digit;
+  return next;
+}
+
+export function clearCarry(session: Session, slotIndex: number): Session {
+  if (session.state !== 'playing' || session.carryDigits?.[slotIndex] == null) return session;
+  const next = cloneSession(session);
+  next.carryDigits[slotIndex] = null;
   return next;
 }
 
@@ -175,6 +204,7 @@ export function advance(
   if (session.state !== 'feedback') return session;
   const next = cloneSession(session);
   next.placedDigits = [];
+  next.carryDigits = (next.carryDigits ?? []).map(() => null);
   const upcoming = nextQuestion(next.scheduler, next.questions, rng);
   if (upcoming === null) {
     next.currentIndex = next.questions.length;
@@ -198,6 +228,7 @@ export function endEarly(session: Session): Session {
   }
   next.currentIndex = next.questions.length;
   next.placedDigits = [];
+  next.carryDigits = (next.carryDigits ?? []).map(() => null);
   next.state = 'complete';
   return next;
 }

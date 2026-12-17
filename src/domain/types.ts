@@ -80,6 +80,8 @@ export interface Session {
   questions: Question[];
   currentIndex: number;
   placedDigits: number[];
+  /** Optional carry digits aligned to answer slots; ones slot always null. */
+  carryDigits: (number | null)[];
   state: SessionState;
   startedAt: number;
   questionStartedAt: number;
