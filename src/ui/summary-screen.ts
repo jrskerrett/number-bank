@@ -21,6 +21,19 @@ export function renderSummaryScreen(summary: SessionSummary): string {
              .join('')}
          </ul>`;
 
+  const tableTimes =
+    summary.tableAverages.length === 0
+      ? ''
+      : `<h2>Average time by table</h2>
+         <ul class="fact-list">
+           ${summary.tableAverages
+             .map(
+               (entry) =>
+                 `<li>${entry.table}s <span class="fact-meta">(${(entry.averageResponseMs / 1000).toFixed(1)}s avg, ${entry.attempts} ${entry.attempts === 1 ? 'try' : 'tries'})</span></li>`,
+             )
+             .join('')}
+         </ul>`;
+
   const slowest =
     summary.slowestFacts.length === 0
       ? ''
@@ -44,8 +57,11 @@ export function renderSummaryScreen(summary: SessionSummary): string {
         <span class="stat-label">accuracy</span></div>
       <div class="stat"><span class="stat-value">${summary.assistedCount}</span>
         <span class="stat-label">with a hint</span></div>
+      <div class="stat"><span class="stat-value">${(summary.averageResponseMs / 1000).toFixed(1)}s</span>
+        <span class="stat-label">avg time</span></div>
     </div>
     ${missed}
+    ${tableTimes}
     ${slowest}
     <div class="summary-actions">
       ${

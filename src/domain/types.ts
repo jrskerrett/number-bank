@@ -60,10 +60,20 @@ export interface RequeueEntry {
   availableAt: number;
 }
 
+export interface TableStats {
+  table: number;
+  attempts: number;
+  totalResponseMs: number;
+}
+
 export interface Scheduler {
   families: FactFamily[];
   config: SessionConfig;
   stats: Record<string, FactStats>;
+  /** Per-table timing for slow-table boosting (FR-019). */
+  tableStats: Record<string, TableStats>;
+  /** Every attempt's response time, for the session median. */
+  responseTimes: number[];
   requeue: RequeueEntry[];
   /** Family ids to serve first, in order (retry-missed sessions). */
   initialQueue: string[];
@@ -99,7 +109,17 @@ export interface SlowFact {
   averageResponseMs: number;
 }
 
+export interface TableAverage {
+  table: number;
+  attempts: number;
+  averageResponseMs: number;
+}
+
 export interface SessionSummary {
+  /** Mean attempt time across the session (FR-018); 0 when no attempts. */
+  averageResponseMs: number;
+  /** Per-table mean attempt times, slowest first. */
+  tableAverages: TableAverage[];
   totalQuestions: number;
   correctCount: number;
   accuracy: number;

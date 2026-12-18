@@ -32,6 +32,8 @@ export function createScheduler(
     families,
     config,
     stats,
+    tableStats: {},
+    responseTimes: [],
     requeue: [],
     initialQueue: initialQueue.filter((id) => stats[id] !== undefined),
     served: 0,
@@ -48,11 +50,42 @@ function pickOperation(scheduler: Scheduler, family: FactFamily, rng: Rng): Oper
   return rng() < 0.5 ? 'multiply' : 'divide';
 }
 
+function median(values: number[]): number | null {
+  if (values.length < 4) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * Slow-table factor (FR-019): tables averaging above the learner's own
+ * session median are served more often; faster tables less. Clamped so no
+ * table dominates or disappears.
+ */
+export function tableFactor(scheduler: Scheduler, family: FactFamily): number {
+  const med = median(scheduler.responseTimes ?? []);
+  if (med === null || med <= 0) return 1;
+  const factors: number[] = [];
+  for (const table of new Set([family.a, family.b])) {
+    const stats = scheduler.tableStats?.[String(table)];
+    if (stats !== undefined && stats.attempts >= 2) {
+      const average = stats.totalResponseMs / stats.attempts;
+      factors.push(Math.min(2.5, Math.max(0.6, average / med)));
+    }
+  }
+  if (factors.length === 0) return 1;
+  return factors.reduce((sum, f) => sum + f, 0) / factors.length;
+}
+
+function effectiveWeight(scheduler: Scheduler, family: FactFamily): number {
+  return (scheduler.stats[family.id]?.weight ?? 1) * tableFactor(scheduler, family);
+}
+
 function weightedPick(scheduler: Scheduler, candidates: FactFamily[], rng: Rng): FactFamily {
-  const total = candidates.reduce((sum, f) => sum + (scheduler.stats[f.id]?.weight ?? 1), 0);
+  const total = candidates.reduce((sum, f) => sum + effectiveWeight(scheduler, f), 0);
   let roll = rng() * total;
   for (const family of candidates) {
-    roll -= scheduler.stats[family.id]?.weight ?? 1;
+    roll -= effectiveWeight(scheduler, family);
     if (roll <= 0) return family;
   }
   return candidates[candidates.length - 1]!;
@@ -144,6 +177,26 @@ export function recordResult(scheduler: Scheduler, question: Question): void {
     stats.weight = Math.max(0.15, stats.weight * 0.55);
   }
   scheduler.stats[question.factFamilyId] = stats;
+
+  // Per-table timing (FR-019): each attempt counts toward both operand tables.
+  scheduler.tableStats ??= {};
+  scheduler.responseTimes ??= [];
+  const family = scheduler.families.find((f) => f.id === question.factFamilyId);
+  for (const attempt of question.attempts) {
+    scheduler.responseTimes.push(attempt.responseMs);
+    if (family !== undefined) {
+      for (const table of new Set([family.a, family.b])) {
+        const entry = scheduler.tableStats[String(table)] ?? {
+          table,
+          attempts: 0,
+          totalResponseMs: 0,
+        };
+        entry.attempts += 1;
+        entry.totalResponseMs += attempt.responseMs;
+        scheduler.tableStats[String(table)] = entry;
+      }
+    }
+  }
 
   // Re-queue missed/revealed facts so the learner can succeed at them later
   // in the same session, unless that was the final question.

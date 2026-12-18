@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFactFamilies } from '../src/domain/facts';
-import { createScheduler, nextQuestion, recordResult } from '../src/domain/scheduler';
+import { createScheduler, nextQuestion, recordResult, tableFactor } from '../src/domain/scheduler';
 import type { Question, SessionConfig } from '../src/domain/types';
 import { DEFAULT_CONFIG } from '../src/domain/types';
 
@@ -129,5 +129,35 @@ describe('scheduler', () => {
     expect(nextQuestion(scheduler, [], rng)?.factFamilyId).toBe('7x8');
     expect(nextQuestion(scheduler, [], rng)?.factFamilyId).toBe('6x9');
     expect(nextQuestion(scheduler, [], rng)).toBeNull();
+  });
+
+  it('boosts slow tables relative to session median (FR-019)', () => {
+    const config: SessionConfig = { ...DEFAULT_CONFIG, length: 20, tables: [5, 7] };
+    const families = buildFactFamilies(config.tables);
+    const scheduler = createScheduler(families, config);
+    const slow7 = families.find((f) => f.a === 7 && f.b === 7)!;
+    const fast5 = families.find((f) => f.a === 5 && f.b === 5)!;
+    const mk = (familyId: string, ms: number): Question =>
+      terminal(
+        {
+          factFamilyId: familyId,
+          operation: 'multiply',
+          x: 0,
+          y: 0,
+          prompt: '',
+          answer: 0,
+          attempts: [{ submittedAnswer: 0, correct: true, responseMs: ms, hintUsedBefore: false }],
+          hintUsed: false,
+          status: 'correct',
+        },
+        {},
+      );
+    recordResult(scheduler, mk(slow7.id, 12000));
+    recordResult(scheduler, mk(slow7.id, 12000));
+    recordResult(scheduler, mk(fast5.id, 3000));
+    recordResult(scheduler, mk(fast5.id, 3000));
+    expect(tableFactor(scheduler, slow7)).toBeGreaterThan(1.5);
+    expect(tableFactor(scheduler, fast5)).toBeLessThan(1);
+    expect(scheduler.tableStats['7']?.attempts).toBe(2);
   });
 });

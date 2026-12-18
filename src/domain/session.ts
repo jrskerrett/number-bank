@@ -275,7 +275,38 @@ export function summarize(session: Session): SessionSummary {
     .sort((a, b) => b.averageResponseMs - a.averageResponseMs)
     .slice(0, 3);
 
+  // Average time to solve, overall and per table (FR-018). Each attempt
+  // counts toward both operand tables of its fact family.
+  const familyById = new Map(session.scheduler.families.map((f) => [f.id, f]));
+  const byTable = new Map<number, { total: number; count: number }>();
+  let totalMs = 0;
+  let attemptCount = 0;
+  for (const question of completed) {
+    const family = familyById.get(question.factFamilyId);
+    for (const attempt of question.attempts) {
+      totalMs += attempt.responseMs;
+      attemptCount += 1;
+      if (family !== undefined) {
+        for (const table of new Set([family.a, family.b])) {
+          const entry = byTable.get(table) ?? { total: 0, count: 0 };
+          entry.total += attempt.responseMs;
+          entry.count += 1;
+          byTable.set(table, entry);
+        }
+      }
+    }
+  }
+  const tableAverages = [...byTable.entries()]
+    .map(([table, entry]) => ({
+      table,
+      attempts: entry.count,
+      averageResponseMs: Math.round(entry.total / entry.count),
+    }))
+    .sort((a, b) => b.averageResponseMs - a.averageResponseMs);
+
   return {
+    averageResponseMs: attemptCount === 0 ? 0 : Math.round(totalMs / attemptCount),
+    tableAverages,
     totalQuestions: completed.length,
     correctCount,
     accuracy: completed.length === 0 ? 0 : correctCount / completed.length,
